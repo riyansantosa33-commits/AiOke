@@ -1,0 +1,81 @@
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const cors = {
+      "Access-Control-Allow-Origin": "https://riyansantosa33-commits.github.io",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, x-admin-secret",
+    };
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: cors });
+    }
+
+    if (request.method !== "POST") {
+      return json({ ok: false, error: "Method not allowed" }, 405, cors);
+    }
+
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: "JSON tidak valid" }, 400, cors);
+    }
+
+    // Endpoint aktivasi dari halaman OkeAI
+    if (url.pathname === "/verify") {
+      const orderId = typeof body?.orderId === "string" ? body.orderId.trim() : "";
+      const code = typeof body?.code === "string" ? body.code.trim().toUpperCase() : "";
+
+      if (!orderId || !code) {
+        return json({ ok: false, error: "Data kurang" }, 400, cors);
+      }
+
+      if (!env.OKEAI_KV) {
+        return json({ ok: false, error: "KV belum terpasang" }, 500, cors);
+      }
+
+      const record = await env.OKEAI_KV.get(`order:${orderId}`, { type: "json" });
+      if (!record || !record.paid || record.code !== code) {
+        return json({ ok: false, error: "Belum terverifikasi" }, 401, cors);
+      }
+
+      return json({ ok: true, plan: "lifetime", orderId }, 200, cors);
+    }
+
+    // Endpoint untuk menandai LUNAS (pakai header secret)
+    if (url.pathname === "/admin/approve") {
+      const secret = request.headers.get("x-admin-secret");
+      if (!env.ADMIN_SECRET || secret !== env.ADMIN_SECRET) {
+        return json({ ok: false, error: "Unauthorized" }, 403, cors);
+      }
+
+      const orderId = typeof body?.orderId === "string" ? body.orderId.trim() : "";
+      const code = typeof body?.code === "string" ? body.code.trim().toUpperCase() : "";
+
+      if (!orderId || !code) {
+        return json({ ok: false, error: "orderId dan code wajib diisi" }, 400, cors);
+      }
+
+      if (!env.OKEAI_KV) {
+        return json({ ok: false, error: "KV belum terpasang" }, 500, cors);
+      }
+
+      await env.OKEAI_KV.put(
+        `order:${orderId}`,
+        JSON.stringify({ paid: true, code, at: Date.now() })
+      );
+
+      return json({ ok: true, orderId }, 200, cors);
+    }
+
+    return json({ ok: false, error: "Not found" }, 404, cors);
+  },
+};
+
+function json(data, status, cors) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json", ...cors },
+  });
+}
