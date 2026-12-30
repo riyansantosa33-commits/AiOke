@@ -1,81 +1,174 @@
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    const cors = {
-      "Access-Control-Allow-Origin": "https://riyansantosa33-commits.github.io",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, x-admin-secret",
-    };
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AiOke — Studio Tools AI</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f172a; color: #f8fafc; padding: 24px; }
+    .wrap { max-width: 760px; margin: 0 auto; }
+    .card { background: #1e293b; border-radius: 12px; padding: 20px; margin-top: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 12px; }
+    .tool {
+      width: 100%; text-align: left; background: #0f172a; color: #f8fafc;
+      padding: 14px; border-radius: 8px; border: 1px solid #334155; cursor: pointer;
+    }
+    .tool:hover, .tool.active { border-color: #22c55e; }
+    input, textarea, button, .btn {
+      padding: 10px 12px; border-radius: 8px; border: 0; font-size: 14px; font-family: inherit;
+    }
+    input, textarea { width: 100%; box-sizing: border-box; margin-bottom: 10px; background: #0f172a; color: #f8fafc; border: 1px solid #334155; }
+    button, .btn { background: #22c55e; color: #052e16; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-block; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .muted { color: #94a3b8; font-size: 14px; }
+    .ok { color: #4ade80; }
+    .err { color: #f87171; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #334155; color: #e2e8f0; }
+    .badge.pro { background: #14532d; color: #4ade80; }
+    canvas { max-width: 100%; border-radius: 8px; background: #0f172a; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="row" style="justify-content: space-between;">
+      <h1 style="margin:0;">AiOke</h1>
+      <span id="statusBadge" class="badge">Mode Preview</span>
+    </div>
+    <p class="muted">Multi-tool studio: edit foto, enhance produk, mockup, resize pas foto, CV, dan tipografi. Akses lifetime Rp70.000 via WA 082264480061.</p>
 
-    if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: cors });
+    <div class="card">
+      <h3 style="margin-top:0;">Aktivasi Kode</h3>
+      <p class="muted">Format: <code>ORDER-ID:KODE</code></p>
+      <input id="kodeInput" placeholder="Contoh: OKE-12345:ABCD" />
+      <div class="row">
+        <button onclick="activateCode()">Aktifkan</button>
+        <a class="btn" style="background:#334155;color:#f8fafc;" href="https://wa.me/6282264480061?text=Halo%20saya%20mau%20order%20AiOke%20Lifetime%20Rp70.000" target="_blank" rel="noopener">Order via WA</a>
+      </div>
+      <p id="payMsg" class="muted"></p>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">6 Tools Utama</h3>
+      <div class="grid" id="toolGrid">
+        <button class="tool" data-tool="Edit Foto" onclick="openTool('Edit Foto', 'Atur kecerahan & kontras dasar di browser.')"><b>Edit Foto</b><div class="muted">Penyesuaian cepat</div></button>
+        <button class="tool" data-tool="Enhance Produk" onclick="openTool('Enhance Produk', 'Ketajaman & framing katalog produk.')"><b>Enhance Produk</b><div class="muted">Katalog lebih tajam</div></button>
+        <button class="tool" data-tool="Mockup" onclick="openTool('Mockup', 'Siapkan konsep kemasan, kaos, atau label.')"><b>Mockup</b><div class="muted">Preview kemasan &amp; kaos</div></button>
+        <button class="tool" data-tool="Resize Pas Foto" onclick="openTool('Resize Pas Foto', 'Atur ukuran foto dokumen siap cetak.')"><b>Resize Pas Foto</b><div class="muted">Ukuran dokumen siap cetak</div></button>
+        <button class="tool" data-tool="Buat CV" onclick="openTool('Buat CV', 'Susun ringkasan profil & pengalaman kerja.')"><b>Buat CV</b><div class="muted">Layout ringkas</div></button>
+        <button class="tool" data-tool="Tipografi" onclick="openTool('Tipografi', 'Uji kombinasi headline & subjudul poster.')"><b>Tipografi</b><div class="muted">Kombinasi teks &amp; poster</div></button>
+      </div>
+    </div>
+
+    <div class="card" id="workspaceCard" style="display:none;">
+      <div class="row" style="justify-content: space-between;">
+        <h3 id="wsTitle" style="margin:0;">Tool</h3>
+        <button style="background:#334155;color:#f8fafc;" onclick="closeWorkspace()">Tutup</button>
+      </div>
+      <p id="wsDesc" class="muted"></p>
+      <textarea id="wsInput" rows="4" placeholder="Tulis prompt, catatan, atau teks yang mau diproses..."></textarea>
+      <button onclick="runTool()">Jalankan</button>
+      <div id="wsOutput" class="muted" style="margin-top:12px; white-space:pre-wrap;"></div>
+    </div>
+  </div>
+
+  <script>
+    // Isi dengan URL Worker kamu jika sudah aktif, contoh: "https://okeai-auth.xxx.workers.dev/verify"
+    const API_VERIFY = "";
+
+    function isPro() {
+      try {
+        const raw = localStorage.getItem("aioke_pro");
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        return Boolean(parsed && parsed.ok);
+      } catch {
+        return false;
+      }
     }
 
-    if (request.method !== "POST") {
-      return json({ ok: false, error: "Method not allowed" }, 405, cors);
+    function syncBadge() {
+      const badge = document.getElementById("statusBadge");
+      if (isPro()) {
+        badge.textContent = "Lifetime Aktif";
+        badge.className = "badge pro";
+      } else {
+        badge.textContent = "Mode Preview";
+        badge.className = "badge";
+      }
     }
 
-    let body;
-    try {
-      body = await request.json();
-    } catch {
-      return json({ ok: false, error: "JSON tidak valid" }, 400, cors);
+    function openTool(name, desc) {
+      document.querySelectorAll(".tool").forEach((el) => {
+        el.classList.toggle("active", el.dataset.tool === name);
+      });
+      const card = document.getElementById("workspaceCard");
+      card.style.display = "block";
+      document.getElementById("wsTitle").textContent = name;
+      document.getElementById("wsDesc").textContent = desc;
+      document.getElementById("wsOutput").textContent = isPro()
+        ? "Lisensi aktif. Silakan isi input lalu klik Jalankan."
+        : "Mode preview: kamu bisa mencoba draft lokal. Aktifkan kode Lifetime untuk membuka akses penuh.";
+      card.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
-    // Endpoint aktivasi dari halaman OkeAI
-    if (url.pathname === "/verify") {
-      const orderId = typeof body?.orderId === "string" ? body.orderId.trim() : "";
-      const code = typeof body?.code === "string" ? body.code.trim().toUpperCase() : "";
+    function closeWorkspace() {
+      document.getElementById("workspaceCard").style.display = "none";
+      document.querySelectorAll(".tool").forEach((el) => el.classList.remove("active"));
+    }
+
+    function runTool() {
+      const title = document.getElementById("wsTitle").textContent;
+      const text = document.getElementById("wsInput").value.trim();
+      const out = document.getElementById("wsOutput");
+      if (!text) {
+        out.textContent = "Isi dulu teks atau instruksinya.";
+        return;
+      }
+      out.textContent = `[${title}] Draft tersimpan di sesi ini:\n${text}`;
+    }
+
+    async function activateCode() {
+      const msg = document.getElementById("payMsg");
+      const raw = document.getElementById("kodeInput").value.trim();
+      const [orderId, code] = raw.split(":").map((s) => (s || "").trim());
 
       if (!orderId || !code) {
-        return json({ ok: false, error: "Data kurang" }, 400, cors);
+        msg.className = "err";
+        msg.textContent = "Format harus ORDER-ID:KODE";
+        return;
       }
 
-      if (!env.OKEAI_KV) {
-        return json({ ok: false, error: "KV belum terpasang" }, 500, cors);
+      if (!API_VERIFY) {
+        msg.className = "muted";
+        msg.textContent = "Worker belum dipasang. Pasang URL Worker di API_VERIFY agar verifikasi otomatis jalan.";
+        return;
       }
 
-      const record = await env.OKEAI_KV.get(`order:${orderId}`, { type: "json" });
-      if (!record || !record.paid || record.code !== code) {
-        return json({ ok: false, error: "Belum terverifikasi" }, 401, cors);
+      msg.className = "muted";
+      msg.textContent = "Memeriksa aktivasi...";
+      try {
+        const res = await fetch(API_VERIFY, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderId, code }),
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          localStorage.setItem("aioke_pro", JSON.stringify(data));
+          syncBadge();
+          msg.className = "ok";
+          msg.textContent = "Aktivasi berhasil (Lifetime).";
+        } else {
+          msg.className = "err";
+          msg.textContent = data.error || "Kode belum valid.";
+        }
+      } catch {
+        msg.className = "err";
+        msg.textContent = "Gagal menghubungi server verifikasi.";
       }
-
-      return json({ ok: true, plan: "lifetime", orderId }, 200, cors);
     }
 
-    // Endpoint untuk menandai LUNAS (pakai header secret)
-    if (url.pathname === "/admin/approve") {
-      const secret = request.headers.get("x-admin-secret");
-      if (!env.ADMIN_SECRET || secret !== env.ADMIN_SECRET) {
-        return json({ ok: false, error: "Unauthorized" }, 403, cors);
-      }
-
-      const orderId = typeof body?.orderId === "string" ? body.orderId.trim() : "";
-      const code = typeof body?.code === "string" ? body.code.trim().toUpperCase() : "";
-
-      if (!orderId || !code) {
-        return json({ ok: false, error: "orderId dan code wajib diisi" }, 400, cors);
-      }
-
-      if (!env.OKEAI_KV) {
-        return json({ ok: false, error: "KV belum terpasang" }, 500, cors);
-      }
-
-      await env.OKEAI_KV.put(
-        `order:${orderId}`,
-        JSON.stringify({ paid: true, code, at: Date.now() })
-      );
-
-      return json({ ok: true, orderId }, 200, cors);
-    }
-
-    return json({ ok: false, error: "Not found" }, 404, cors);
-  },
-};
-
-function json(data, status, cors) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json", ...cors },
-  });
-}
+    syncBadge();
+  </script>
+</body>
+</html>
